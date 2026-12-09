@@ -19,6 +19,12 @@ services:
     env_file: .env
     environment:
       RPC_URL: http://anvil:8545
+      # 로컬 데모에서 시나리오 C(대위변제)를 바로 볼 수 있게 유예를 줄인다(설계 기본값 30일).
+      SUBROGATION_GRACE_SECONDS: "60"
+      # 빌드 산출물과 브로드캐스트 기록은 컨테이너 안에 둔다(Windows 마운트에서는 forge 가 권한 오류를 낸다).
+      FOUNDRY_BROADCAST: /tmp/broadcast
+      FOUNDRY_CACHE_PATH: /tmp/cache
+      FOUNDRY_OUT: /tmp/out
     working_dir: /work
     volumes:
       - ./contracts:/work/contracts

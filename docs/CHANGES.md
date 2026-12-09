@@ -143,9 +143,11 @@
 | D6 | 호스팅 | 백엔드 Fly.io(추천), 프론트 Vercel. Railway 는 대안 | 상시 단일 인스턴스+볼륨 구성에서 비용·재현성 우위(런북의 비교표, 요금은 검색 기준이며 확인 필요) |
 | D7 | 컨테이너 | 백엔드 이미지는 root 로 실행 | Fly 볼륨이 root 소유로 마운트되어 비root 는 SQLite 를 쓸 수 없음. 데모 규모의 트레이드오프 |
 | D8 | 인덱서 | getLogs 범위 제한을 한 번 알아내면 프로세스 수명 동안 기억 | 틱마다 새 인스턴스라 무료 RPC 제한(예: 10블록)에서 매번 실패·재시도하던 문제 |
+| D9 | 호스팅(변경) | 무료 하이브리드: 컨트랙트 Sepolia, 프론트 Vercel, 백엔드는 로컬 PC + Cloudflare Tunnel. D6 의 Fly.io 는 선택지로만 남김 | 사용자 선택(비용 0). 데모하는 동안에만 백엔드가 켜져 있다 |
+| D10 | 로컬 Compose 배포 | `forge script --rpc-url` 명시, 배포 후 `cast code` 검사, forge 산출물은 컨테이너 `/tmp`, 대위변제 유예 60초 | `ETH_RPC_URL`은 무시되어 시뮬레이션만 했고(에스크로 생성에서야 실패), Windows 마운트에 기록하면 권한 오류가 났다 |
 
 ### 단계 5의 알려진 한계
-- **Docker 이미지 빌드·실행은 검증하지 못했다**(이 환경에서 Docker 데몬이 꺼져 있음). `docker compose config`(문법)만 통과했다.
+- Docker Compose 전체 실행은 Windows Docker Desktop(29.9.2)에서 검증했다: 이미지 빌드, 시나리오 A(Closed)·B(Cancelled)·C(Subrogated) 스모크 통과. Linux 호스트와 Fly.io 에서는 확인하지 않았다.
 - `fly.toml`의 `auto_stop_machines = "off"` 문자열 값과 `fly launch --copy-config` 동작은 flyctl 이 없어 **검증하지 못했다**(확인 필요).
 - 실제 Sepolia 배포·Etherscan 검증·원격 스모크 테스트는 아직 수행하지 않았다(RPC·Etherscan 키·Sepolia ETH 필요, 사용자 승인 대기).
 - 호스팅 요금은 웹 검색 기준이며 Railway 수치는 제3자 자료다.
