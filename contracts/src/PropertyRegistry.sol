@@ -125,10 +125,12 @@ contract PropertyRegistry is EIP712 {
     }
 
     /// @notice 등기소·국세청 오라클이 모두 TTL 안에 생존 신호를 보냈는가
+    /// @dev 0 == '한 번도 신호를 보내지 않음' 센티널 비교라 strict equality 경고는 의도된 사용이다.
+    // slither-disable-next-line incorrect-equality
     function isFresh() external view returns (bool) {
         uint64 a = lastBeat[registryOracle];
         uint64 b = lastBeat[taxOracle];
-        if (a == 0 || b == 0) return false;
+        if (a == 0 || b == 0) return false; // 0 = 생존 신호를 한 번도 보내지 않음(센티널)
         return block.timestamp - a <= heartbeatTtl && block.timestamp - b <= heartbeatTtl;
     }
 

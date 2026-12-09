@@ -37,3 +37,4 @@ data/
 .idea/
 .DS_Store
 Thumbs.db
+reports/slither.txt

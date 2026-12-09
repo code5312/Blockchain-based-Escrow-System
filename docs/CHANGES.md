@@ -1,0 +1,73 @@
+# 설계서 대비 변경 기록 (CHANGES)
+
+원본 설계서(`SafeJeonse_설계_제출본.md`)와 컨트랙트 초안(`SafeJeonse.sol`)은 수정하지 않고 그대로 보존한다.
+구현이 원본과 달라진 부분은 모두 이 문서에 **이유와 함께** 기록한다. "결정"은 사용자가 구현 전에 선택한 항목이다.
+
+## 1. 컨트랙트
+
+| # | 원본(위치) | 구현 | 이유 | 결정 |
+|---|---|---|---|---|
+| C1 | `pragma ^0.8.20`, 단일 파일 | `^0.8.24`, 파일 4개로 분리(`PropertyRegistry`, `EscrowFactory`, `JeonseEscrow`, `KRWDepositToken`). 컴파일러는 0.8.28 고정 | OpenZeppelin 5.x의 `EIP712`가 0.8.24 이상 요구 | |
+| C2 | 자체 최소 `IERC20` 인터페이스 | OpenZeppelin `IERC20` | 검증된 표준 인터페이스 사용 | |
+| C3 | KRWDepositToken은 클래스 다이어그램에만 존재(8.6 코드에 없음) | OZ `ERC20` 기반, `decimals() = 0`(1토큰 = 1원), `mint`/`burn`은 은행만. `burn`은 자기 잔액이 아니면 보유자의 allowance 필요 | 은행이 임의 주소의 토큰을 몰수할 수 없도록 함. 설계서에 명시 없음 | |
+| C4 | 8.5 "EIP-712 서명" — 코드에는 `msg.sender` 확인뿐 | `registerPropertyBySig`, `updateRightsBySig`, `setTaxArrearsBySig` 추가. 누구나 제출할 수 있고 서명자가 곧 기록 주체. 기존 직접 호출 함수도 유지 | 8.5의 서명·단조 증가 요구를 온체인에서 검증 가능하게 함 | 결정 |
+| C5 | 8.5 "receiptNo(등기)·nonce(그 외)가 단조 증가" — 국세청 nonce 없음 | `setTaxArrearsBySig`에 전역 `lastTaxNonce`(엄격 증가) | 서명 메시지 재전송·순서 역전 방지 | 결정(C4와 함께) |
+| C6 | `heartbeat()` 직접 호출 | 서명 대리 제출 **불허** | 오래된 서명 신호를 재생(replay)해 오라클 생존을 위장할 수 없어야 함 | |
+| C7 | 시간 상수 하드코딩(서명 7일, 환불 유예 7일, 대위변제 30일, Heartbeat 10분) | 생성자 파라미터. Registry: `heartbeatTtl`. Factory/Escrow: `EscrowTiming{signWindow, refundGrace, subrogationGrace}`. **기본값은 설계서와 동일**, 테스트는 기본값으로 검증 | Sepolia에서는 시간을 돌릴 수 없어 시나리오 C(만기+30일)와 `expire()`를 라이브 시연할 수 없음 | 결정 |
+| C8 | `createEscrow` 시그니처 | 동일(7개 인자). 타이밍은 Factory가 보관해 에스크로에 전달 | 시그니처 호환 유지 | |
+| C9 | `isFresh()`는 `block.timestamp - lastBeat`만 비교 | 한 번도 신호가 없으면(0) 명시적으로 false | 센티널 의도를 코드에 드러냄(기능 동일) | |
+| C10 | `setEligibility`는 매물 존재 검사 없음. `registerProperty`가 `eligible`을 false로 덮어씀 | `setEligibility`는 등록된 매물에만 가능, 이벤트 `EligibilitySet` 추가 | HUG가 먼저 설정하면 등록 시 지워지는 순서 의존 버그 | 결정(보완) |
+| C11 | `Funded` 상태에는 시간 만료 환불이 없음(`NotFunded`는 `Created`만) → 보증 미승인·대항력 미기록·오라클 영구 정지 시 **임차인 자금이 영구 동결** | `balanceDate + refundGrace` 초과 시 Funded에서도 환불(`RefundReason.ReleaseTimeout`) | 설계서 6.3 "미예치/미충족 시 환불" 취지 확장. 동결 방지 | 결정(보완) |
+| C12 | 체납은 `release` 차단 사유일 뿐 환불 사유가 아님 → 체납 발생 후 영구 동결 가능 | `RefundReason.TaxArrears` 추가. 사유 우선순위: 권리 변동 > 보증 거절 > 체납 > 시간 만료 | C11과 같은 동결 방지 | 결정(보완) |
+| C13 | `approveGuarantee`/`rejectGuarantee`는 상태 제한이 없고 둘 다 true 가능 | `Created`/`Funded`에서만, 한 번 결정하면 번복 불가, 상호 배타(`"decided"`) | 종료 상태에서의 무의미한 기록과 모순 상태 방지 | 결정(보완) |
+| C14 | `confirmOpposability`는 시각 검증 없음 | `effectiveAt != 0` 요구. 지급 전(Created/Funded)에는 정정(덮어쓰기) 가능 | 9장 "오라클 오기록은 지급 전이면 정정 트랜잭션" 반영 | 결정(보완) |
+| C15 | 생성자 검증 없음 | 주소 비영, `landlord != tenant`, `deposit > 0`, `balanceDate < endDate`, 타이밍 > 0, 대상 매물이 등록·보증가능 | 잘못된 입력으로 만든 에스크로 방지 | 결정(보완) |
+| C16 | `depositFunds(0)` 허용 | `"zero amount"` 거부 | 의미 없는 이벤트 방지 | 결정(보완) |
+| C17 | `expire()`, `rejectGuarantee()`, `setEligibility()`에 이벤트 없음 → 인덱서가 전이를 볼 수 없음 | `Expired`, `GuaranteeRejected`, `EligibilitySet` 추가. `BrokerSet`(Factory)도 추가 | 8.4가 "상태가 바뀔 때마다 로그"를 요구 | 결정(보완) |
+| C18 | `transferFrom(tenant/landlord/hug, …)` | `transferFrom(msg.sender, …)` | 동작 동일(`only(...)` modifier가 보장). slither `arbitrary-send-erc20` 해소 및 의도 명시 | |
+| C19 | `refund()` 내부에서 사유를 지역 변수에 대입 | `_refundReason()` 내부 함수(모든 경로가 명시적 return/revert) | enum 기본값(0 = `RightsChanged`) 오용 방지 | |
+| C20 | `refund()`는 금액이 0이어도 `transfer` 호출 | 금액이 0이면 전송 생략 | 0 전송을 거부하는 토큰과의 호환 | |
+| C21 | `landlord`, `deposit`, `endDate`는 `immutable` | 확장 함수(승계·갱신·합의 해지)를 위해 일반 storage로 변경 | 9장 확장 구현에 필수 | 결정(확장) |
+
+### 확장 함수 (설계서 9장 "확장") — 해석과 가정
+
+설계서는 이름과 한 줄 설명만 있어 아래처럼 구체화했다. 모두 같은 패턴(상태 먼저 변경 → 이벤트 → 마지막에 전송)을 따른다.
+
+| 함수 | 구현한 해석 | 가정·한계 |
+|---|---|---|
+| `cancelByTenant()` | 양측 서명 후, **잔금일 이전**(`Created`)에 임차인이 해제. 예치된 계약금이 임대인에게 간다 | "이행 착수 전" = 잔금일 이전으로 해석 |
+| `cancelByLandlord()` | 같은 조건에서 임대인이 해제. 임대인이 **같은 금액을 추가로 내고**(allowance 필요) 임차인이 계약금의 2배를 받는다. 한 트랜잭션에서 원자적으로 처리 | 설계서의 "임대인이 같은 금액을 예치하면 배액 지급"을 두 단계가 아닌 원자 호출로 구현 |
+| `assumeLease()` | 등기소 오라클이 `proposeLandlordChange(newLandlord)`로 소유권 이전을 확인·지정하고, 새 소유자가 `assumeLease()`로 서명해 임대인 지위 승계. `Active`, 대항력 확보, 반환금 미예치일 때만 | 오라클 신뢰에 의존. 새 소유자의 체납은 검사하지 않음 |
+| `renew` (`proposeRenewal`/`acceptRenewal`/…) | 양측 합의. 증액이 없으면 만기만 즉시 연장. 증액이 있으면 합의 시점 권리를 새 스냅샷으로 잡고 **같은 release 조건**(권리 불변·체납 없음·증액분 보증·증액분 대항력·오라클 생존)을 거쳐 증액분이 임대인에게 지급된다. 임차인은 언제든, 임대인은 예치 전에만, 누구나 권리 변동·체납 시 취소 가능(환급은 임차인에게만) | 갱신 진행 중 종료(반환 완료·대위변제)되면 예치된 증액분은 임차인에게 함께 환급 |
+| `mutualTerminate` (`proposeTermination`/`acceptTermination`) | 한쪽이 앞당길 만기를 제안하고 상대가 수락하면 `endDate`가 앞당겨져 만기 반환 흐름(대위변제 유예 포함)을 탄다 | 새 제안은 기존 동의를 무효화 |
+| `confirmMoveOutByRecord` | 주민센터 오라클이 `recordMoveOut`로 전출을 기록하고 반환금이 예치되어 있으면 **누구나** 종료 처리. 돈은 임차인에게만 간다 | 전출 기록 없이는 불가 |
+
+## 2. 환경·범위 차이
+
+| # | 원본 | 구현 | 이유 |
+|---|---|---|---|
+| E1 | 컨소시엄 Besu QBFT 체인(퍼블릭 허가형) | **Sepolia 퍼블릭 테스트넷** | 포트폴리오 데모는 무료·공개 접근이 필요. "허가"는 immutable 오라클 주소로 모사 |
+| E2 | 오라클 키는 기관 HSM, 기관 내부 2-of-3 서명 | 데모용 일반 키(.env). 서명 모델(EIP-712)은 그대로 | 데모 범위 |
+| E3 | 컨소시엄 다중서명(3-of-5) + 48h 타임락으로 오라클 주소 교체, 다중서명으로 `release()` 긴급 정지(10장) | **미구현**. 오라클·admin 주소는 immutable 단일 EOA | 설계서도 8.6에서 단순화라고 명시. 한계로 문서화 |
+| E4 | 기관(등기소·국세청·주민센터·HUG·은행) | 전부 **목(mock) 서비스** | 실제 데이터·기관 API 사용 금지 |
+| E5 | 계약금(보증금의 10%) | 강제하지 않음. `depositFunds`는 임의 금액 분할 예치 허용 | 설계서 6.3의 안내로 해석 |
+| E6 | "구상채권이 체인에 기록된다" | `Subrogated` 이벤트로 기록(별도 채권 레지스트리 없음) | 이벤트가 불변 기록 역할 |
+
+## 3. 설계서 본문 정정이 필요한 항목 (원본은 수정하지 않음)
+
+| 위치 | 내용 |
+|---|---|
+| 8.3 #1, #9 | `registerProperty`, `updateRights`는 실제로 `receiptNo` 인자가 하나 더 있다(8.6 코드와 일치시키려면 표를 정정) |
+| 8.5 | "각 오라클이 Heartbeat" — 코드는 등기소·국세청만 `heartbeat()` 가능. 주민센터는 불가 |
+| 6.3 단계 10 | "E-30일 ~ E" — 코드는 `Active`이면 언제든 `depositReturn()` 가능 |
+| 7.2 vs 10장 | 임차인이 `rightsHash`를 직접 재계산할 수 있다는 설명과, `ownerIdHash`가 등기소 비밀키 HMAC이라는 설명이 충돌(임차인은 HMAC을 재계산할 수 없다). 구현은 **ownerIdHash를 입력값으로 받아** 나머지 필드로 재계산·대조한다. 소유자 식별 자체는 등기소 검증 API에 의존한다(결정) |
+| 3·4장 | 컨소시엄 체인 가정은 Sepolia 데모에서 E1로 대체 |
+
+## 4. 알려진 한계 (구현 범위 밖, README에도 명시)
+
+- **임대인 주소와 실제 소유자의 온체인 연결 없음**: 중개사가 임대인 지갑 주소를 지정하고, 임대인의 `sign()`은 지갑 통제만 증명한다. 소유자 ↔ 지갑 매핑은 오프체인 KYC(설계서 7.3)에 위임된다.
+- **오라클 신뢰**: 체인은 오라클이 기록한 것만 안다. 정지는 Heartbeat로 fail-safe 처리하지만 오기록·키 탈취는 막지 못한다.
+- **정상적인 권리 변동도 환불로 이어짐**: 근저당 말소 같은 호의적 변동도 `rightsSnapshot` 불일치로 보이며, 스냅샷을 갱신하는 경로가 없다(설계서 동작).
+- **환불 호출은 누구나 가능**: 유예 기간(`refundGrace`)이 지난 뒤에는 제3자가 환불을 호출해 준비된 계약을 취소할 수 있다(돈은 항상 임차인에게 감).
+- **`createEscrow` 가스 약 3.6M**: 계약마다 17KB 컨트랙트를 배포한다. 최소 프록시(EIP-1167)로 줄일 수 있으나 `immutable` 구조를 바꿔야 해 채택하지 않았다.
+- **EscrowFactory 런타임 22,064 B / 24,576 B**: 한도에 2.5KB 여유. JeonseEscrow 코드를 더 키우면 Factory가 먼저 한도에 닿는다.

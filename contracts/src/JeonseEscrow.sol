@@ -186,7 +186,7 @@ contract JeonseEscrow {
         funded += v; // Effects
         if (funded == deposit) state = State.Funded;
         emit Deposited(msg.sender, v, funded);
-        require(krw.transferFrom(tenant, address(this), v), "transfer failed"); // Interaction
+        require(krw.transferFrom(msg.sender, address(this), v), "transfer failed"); // Interaction (msg.sender == tenant)
     }
 
     // ------------------------------------------------------------------ 기관 입력
@@ -226,16 +226,7 @@ contract JeonseEscrow {
 
     function refund() external {
         require(state == State.Created || state == State.Funded, "bad state");
-        (bytes32 h,,,,) = registry.props(propertyId);
-        RefundReason reason;
-        if (h != rightsSnapshot) reason = RefundReason.RightsChanged;
-        else if (guaranteeRejected) reason = RefundReason.GuaranteeRejected;
-        else if (registry.taxArrears(landlord)) reason = RefundReason.TaxArrears;
-        else if (block.timestamp > balanceDate + refundGrace) {
-            reason = state == State.Created ? RefundReason.NotFunded : RefundReason.ReleaseTimeout;
-        } else {
-            revert("no refund condition");
-        }
+        RefundReason reason = _refundReason(); // 조건이 없으면 revert
 
         uint256 amt = funded;
         funded = 0;
@@ -244,12 +235,24 @@ contract JeonseEscrow {
         if (amt > 0) require(krw.transfer(tenant, amt), "transfer failed");
     }
 
+    /// @dev 환불 사유를 우선순위대로 판정한다. 모든 경로가 명시적으로 반환하거나 revert한다(기본값 오용 방지).
+    function _refundReason() internal view returns (RefundReason) {
+        (bytes32 h,,,,) = registry.props(propertyId);
+        if (h != rightsSnapshot) return RefundReason.RightsChanged;
+        if (guaranteeRejected) return RefundReason.GuaranteeRejected;
+        if (registry.taxArrears(landlord)) return RefundReason.TaxArrears;
+        if (block.timestamp > balanceDate + refundGrace) {
+            return state == State.Created ? RefundReason.NotFunded : RefundReason.ReleaseTimeout;
+        }
+        revert("no refund condition");
+    }
+
     // ------------------------------------------------------------------ 만기
     function depositReturn() external only(landlord) inState(State.Active) {
         require(!returnDeposited, "already");
         returnDeposited = true;
         emit ReturnDeposited(deposit);
-        require(krw.transferFrom(landlord, address(this), deposit), "transfer failed");
+        require(krw.transferFrom(msg.sender, address(this), deposit), "transfer failed"); // msg.sender == landlord
     }
 
     function confirmMoveOut() external only(tenant) inState(State.Active) {
@@ -283,7 +286,7 @@ contract JeonseEscrow {
         delete renewal;
         state = State.Subrogated; // HUG는 임대인에 대한 구상채권 취득
         emit Subrogated(hug, deposit);
-        require(krw.transferFrom(hug, tenant, deposit), "transfer failed");
+        require(krw.transferFrom(msg.sender, tenant, deposit), "transfer failed"); // msg.sender == hug
         if (rf > 0) require(krw.transfer(tenant, rf), "transfer failed");
     }
 
@@ -403,7 +406,7 @@ contract JeonseEscrow {
         require(renewal.funded + v <= renewal.extra, "over extra");
         renewal.funded += v;
         emit RenewalDeposited(msg.sender, v, renewal.funded);
-        require(krw.transferFrom(tenant, address(this), v), "transfer failed");
+        require(krw.transferFrom(msg.sender, address(this), v), "transfer failed"); // msg.sender == tenant
     }
 
     function confirmRenewalOpposability(uint64 effectiveAt) external only(civilOracle) inState(State.Active) {

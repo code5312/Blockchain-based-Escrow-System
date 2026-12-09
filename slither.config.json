@@ -1,0 +1,5 @@
+{
+  "filter_paths": "lib|test|script",
+  "detectors_to_exclude": "timestamp,unused-return",
+  "exclude_informational": false
+}
