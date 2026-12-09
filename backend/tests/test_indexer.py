@@ -50,6 +50,7 @@ def idx(app_env, http, tmp_path, monkeypatch):
     """확정 블록 0, 테스트마다 비어 있는 새 DB. 끝나면 원래 DB 로 복구한다."""
     monkeypatch.setenv("CONFIRMATIONS", "0")
     config.get_settings.cache_clear()
+    core._learned.clear()  # 범위 제한 학습값이 다른 테스트로 새지 않게
     original = os.environ["DATABASE_URL"]
     db.init_db(f"sqlite:///{tmp_path / 'idx.db'}")
     yield Idx()
@@ -303,6 +304,13 @@ def test_small_chunks_and_adaptive_range_give_same_result(idx, monkeypatch):
     idx.sync()
     assert calls["rejected"] > 0
     assert _signature(idx) == baseline
+
+    # 학습: 한 번 알아낸 제한은 새 Indexer 인스턴스(다음 틱)에도 적용되어 같은 실패를 반복하지 않는다
+    assert core._learned.get("span", 500) <= 3
+    before = calls["rejected"]
+    register_direct(chain, rno())
+    idx.sync()
+    assert calls["rejected"] == before, "학습한 범위 제한을 무시하고 다시 실패했습니다"
 
 
 def test_confirmations_delay_indexing_of_latest_blocks(idx, monkeypatch):

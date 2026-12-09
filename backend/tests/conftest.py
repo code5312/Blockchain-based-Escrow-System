@@ -44,7 +44,10 @@ def anvil_env(tmp_path_factory):
     from web3 import Web3
 
     w3 = Web3(Web3.HTTPProvider(rpc))
-    for _ in range(100):
+    # 메모리 압박이 있는 환경에서는 anvil 기동이 느릴 수 있어 넉넉히(60초) 기다린다. 죽었는지 느린 것인지 구분해 알려 준다.
+    for _ in range(600):
+        if proc.poll() is not None:
+            pytest.fail(f"anvil 이 즉시 종료되었습니다(종료 코드 {proc.returncode})")
         try:
             if w3.is_connected():
                 break
@@ -53,7 +56,7 @@ def anvil_env(tmp_path_factory):
         time.sleep(0.1)
     else:
         proc.kill()
-        pytest.fail("anvil 이 시작되지 않았습니다")
+        pytest.fail("anvil 이 60초 안에 시작되지 않았습니다(시스템 메모리/CPU 부족 가능성)")
 
     keys = {}
     for r in ROLES:

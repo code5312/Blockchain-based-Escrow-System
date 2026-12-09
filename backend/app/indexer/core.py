@@ -28,6 +28,8 @@ from ..db import Checkpoint, EscrowIndex, IndexedEvent, alert, meta_get, meta_se
 log = logging.getLogger("safejeonse.indexer")
 CURSOR_KEY = "indexer:cursor"
 MAX_CHECKPOINTS = 256
+# 공급자의 getLogs 범위 제한을 한 번 알아내면 이후 틱(새 Indexer 인스턴스)에서도 기억한다(매번 실패 후 재시도하지 않도록)
+_learned: dict[str, int] = {}
 JS_SAFE = 2**53
 
 
@@ -54,7 +56,7 @@ class Indexer:
         for kind, abi_name in (("registry", "PropertyRegistry"), ("factory", "EscrowFactory"), ("escrow", "JeonseEscrow"), ("token", "KRWDepositToken")):
             self._topics[kind] = {bytes(event_abi_to_log_topic(e)): e for e in load_abi(abi_name) if e["type"] == "event"}
         self.start_block = int(chain.deployment.get("deployBlock", 0))
-        self._max_span = max(1, self.s.log_block_range)
+        self._max_span = max(1, min(self.s.log_block_range, _learned.get("span", self.s.log_block_range)))
 
     # ---------------------------------------------------------------- 커서 / 체크포인트
     def cursor(self, db: Session) -> int:
@@ -258,6 +260,7 @@ class Indexer:
                 db.rollback()
                 if hi > lo and _is_range_error(e):
                     span = max(1, (hi - lo + 1) // 2)  # 공급자 범위 제한 → 절반으로 줄여 재시도
+                    self._max_span = _learned["span"] = span  # 학습: 다음 구간·다음 틱에서도 이 크기부터 시작
                     log.info("getLogs 범위 축소 → %s블록", span)
                     continue
                 raise

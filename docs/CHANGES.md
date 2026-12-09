@@ -130,3 +130,23 @@
 - 화면 검증은 Edge 헤드리스 + `playwright-core`로 시나리오 B 전 구간과 검증·상세·알림·관리자·계약 생성 화면을 열어 콘솔 오류 0건을 확인한 것이며, 자동화된 E2E 테스트로 저장소에 포함하지는 않았다.
 - 번들이 약 666KB(gzip 207KB)이다(wagmi/viem). 코드 분할은 하지 않았다.
 - 모바일 레이아웃은 CSS 미디어 쿼리만 적용했고 실기기에서 확인하지 않았다.
+
+## 8. 단계 5 (배포) 결정 사항
+
+| # | 항목 | 결정 | 이유 |
+|---|---|---|---|
+| D1 | 배포 도구 | `deploy/`: preflight(점검) → fund_roles(충전) → deploy_sepolia(배포·검증) → smoke_test. 모두 `--yes` 없이는 전송하지 않음. 메인넷은 코드 수준에서 거부 | 실수로 잘못된 체인·잘못된 조건에서 전송하지 않기 위함 |
+| D2 | RPC URL 전달 | `forge script --rpc-url sepolia`(foundry.toml 별칭)와 환경변수로만 전달. URL을 인자로 쓰지 않음 | RPC URL 에 API 키가 들어 있어 프로세스 목록에 노출될 수 있음 |
+| D3 | 배포 결과 검증 | 결과 JSON 의 주소에 실제 코드가 있는지 `eth_getCode`로 확인 | 리허설에서 `forge script`가 RPC 를 못 받아 **시뮬레이션만 하고 가짜 주소를 기록**하는 것을 이 검사가 잡았다 |
+| D4 | Sepolia 타이밍 | 서명 1시간 / 환불 유예 1시간 / 대위변제 유예 60초 / Heartbeat TTL 10분 | 수동 지갑 흐름에는 서명 시간이 필요하고, 시나리오 C 는 유예가 짧아야 라이브 시연이 된다 |
+| D5 | 공개 배포 비밀값 | `.env.production`을 도구가 새로 생성(강한 ADMIN_API_TOKEN·OWNER_HMAC_SECRET). 약한 기본값이면 preflight 가 실패 | `.env`의 `change-me`류 기본값은 공개 배포에 부적합 |
+| D6 | 호스팅 | 백엔드 Fly.io(추천), 프론트 Vercel. Railway 는 대안 | 상시 단일 인스턴스+볼륨 구성에서 비용·재현성 우위(런북의 비교표, 요금은 검색 기준이며 확인 필요) |
+| D7 | 컨테이너 | 백엔드 이미지는 root 로 실행 | Fly 볼륨이 root 소유로 마운트되어 비root 는 SQLite 를 쓸 수 없음. 데모 규모의 트레이드오프 |
+| D8 | 인덱서 | getLogs 범위 제한을 한 번 알아내면 프로세스 수명 동안 기억 | 틱마다 새 인스턴스라 무료 RPC 제한(예: 10블록)에서 매번 실패·재시도하던 문제 |
+
+### 단계 5의 알려진 한계
+- **Docker 이미지 빌드·실행은 검증하지 못했다**(이 환경에서 Docker 데몬이 꺼져 있음). `docker compose config`(문법)만 통과했다.
+- `fly.toml`의 `auto_stop_machines = "off"` 문자열 값과 `fly launch --copy-config` 동작은 flyctl 이 없어 **검증하지 못했다**(확인 필요).
+- 실제 Sepolia 배포·Etherscan 검증·원격 스모크 테스트는 아직 수행하지 않았다(RPC·Etherscan 키·Sepolia ETH 필요, 사용자 승인 대기).
+- 호스팅 요금은 웹 검색 기준이며 Railway 수치는 제3자 자료다.
+- 공개 배포의 쓰기 API 는 관리자 토큰 하나로만 보호되고 속도 제한은 없다.
