@@ -16,7 +16,7 @@ contract RightsHashTest is Test {
         Enc[] memory encs = new Enc[](2);
         encs[0] = Enc(1, 150_000_000, 2); // MORTGAGE
         encs[1] = Enc(2, 5_000, 3); // SEIZURE
-        bytes32 h = keccak256(abi.encode("1101-2026-000001", hex"1111111111111111111111111111111111111111111111111111111111111111", uint64(3), encs));
+        bytes32 h = keccak256(abi.encode("1101-2026-000001", 0x1111111111111111111111111111111111111111111111111111111111111111, uint64(3), encs));
         assertEq(h, 0x97133e33f84b7c44a082b63de77119eaac62594e597b8c01258c4a9f02ec176b);
     }
 
