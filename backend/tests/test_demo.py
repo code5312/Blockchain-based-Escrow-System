@@ -122,3 +122,23 @@ def test_run_is_persisted_and_listed(http):
     runs = http.get("/api/demo/runs").json()
     assert runs and {"id", "scenario", "status", "progress"} <= set(runs[0])
     assert http.get("/api/demo/runs/nope").status_code == 404
+
+
+def test_demo_create_escrow_proxy(http):
+    from tests.helpers import create_property, drain
+
+    chain = get_chain()
+    n = create_property(http)
+    http.post("/mock/hug/eligibility", headers=H, json={"registry_no": n, "eligible": True})
+    drain()
+    now = chain.now()
+    body = {"registry_no": n, "landlord": chain.address("landlord"), "tenant": chain.address("tenant"), "deposit": 1000,
+            "balance_date": now + 100, "end_date": now + 1000, "doc_hash": "0x" + "ab" * 32}
+    assert http.post("/api/demo/escrows", json=body).status_code == 401  # 관리자 토큰 필요
+    r = http.post("/api/demo/escrows", json=body, headers=H)
+    assert r.status_code == 200, r.text
+    assert chain.factory.functions.isEscrow(r.json()["escrow"]).call() is True
+    # 같은 매물에 진행 중 계약이 있으면 컨트랙트가 거부하고 사유를 돌려준다
+    dup = http.post("/api/demo/escrows", json=body, headers=H)
+    assert dup.status_code == 400 and "active contract exists" in dup.json()["detail"]
+    assert http.post("/api/demo/escrows", json={**body, "doc_hash": "0x12"}, headers=H).status_code == 400

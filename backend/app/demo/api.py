@@ -6,9 +6,10 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..chain import get_chain
+from ..chain import RevertError, get_chain
 from ..db import DemoRun, get_db
 from ..mock.common import require_admin
+from ..rights import property_id
 from . import runner
 
 router = APIRouter(prefix="/api/demo", tags=["데모 시나리오"])
@@ -81,3 +82,35 @@ def get_run(run_id: str, db: Session = Depends(get_db)):
     if not run:
         raise HTTPException(404, "실행을 찾을 수 없습니다")
     return runner.view(run, busy=busy)
+
+
+class EscrowIn(BaseModel):
+    registry_no: str
+    landlord: str
+    tenant: str
+    deposit: int
+    balance_date: int
+    end_date: int
+    doc_hash: str
+
+
+@router.post("/escrows", dependencies=[Depends(require_admin)], summary="데모 중개사 키로 에스크로 생성(대리 실행)")
+def create_escrow(body: EscrowIn):
+    """브라우저 지갑으로 직접 만들 수도 있다(중개사 지갑). 이 엔드포인트는 시연용 대리 실행이다."""
+    import re
+
+    from web3 import Web3
+
+    if not re.fullmatch(r"0x[0-9a-fA-F]{64}", body.doc_hash):
+        raise HTTPException(400, "doc_hash 는 32바이트(0x + 64 hex)여야 합니다")
+    if not (Web3.is_address(body.landlord) and Web3.is_address(body.tenant)):
+        raise HTTPException(400, "주소 형식이 올바르지 않습니다")
+    c = get_chain()
+    pid = property_id(body.registry_no)
+    try:
+        res = c.send("broker", c.factory.functions.createEscrow(
+            pid, Web3.to_checksum_address(body.landlord), Web3.to_checksum_address(body.tenant), body.deposit,
+            body.balance_date, body.end_date, bytes.fromhex(body.doc_hash[2:])))
+    except RevertError as e:
+        raise HTTPException(400, f"컨트랙트가 거부했습니다: {e}") from e
+    return {"escrow": c.factory.functions.activeEscrow(pid).call(), "txHash": res["tx_hash"]}
