@@ -1,0 +1,39 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+keystore/
+.demo-keys.json
+
+# foundry
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/lcov.info
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+dist/
+.next/
+
+# local data
+*.db
+*.sqlite3
+data/
+
+# editor / os
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
