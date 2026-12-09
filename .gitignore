@@ -41,3 +41,5 @@ reports/slither.txt
 deployments/local*.json
 deployments/pytest*.json
 backend/data/
+.env.production
+deployments/rehearsal*.json

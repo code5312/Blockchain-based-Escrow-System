@@ -22,6 +22,8 @@ fail_on_revert = false
 
 [rpc_endpoints]
 sepolia = "${SEPOLIA_RPC_URL}"
+# 로컬 리허설용(키가 없는 로컬 주소). RPC URL 은 인자가 아닌 환경변수로만 전달한다
+local = "${LOCAL_RPC_URL}"
 
 [etherscan]
 sepolia = { key = "${ETHERSCAN_API_KEY}" }
