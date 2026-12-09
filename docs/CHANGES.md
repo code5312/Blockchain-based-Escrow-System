@@ -71,3 +71,25 @@
 - **환불 호출은 누구나 가능**: 유예 기간(`refundGrace`)이 지난 뒤에는 제3자가 환불을 호출해 준비된 계약을 취소할 수 있다(돈은 항상 임차인에게 감).
 - **`createEscrow` 가스 약 3.6M**: 계약마다 17KB 컨트랙트를 배포한다. 최소 프록시(EIP-1167)로 줄일 수 있으나 `immutable` 구조를 바꿔야 해 채택하지 않았다.
 - **EscrowFactory 런타임 22,064 B / 24,576 B**: 한도에 2.5KB 여유. JeonseEscrow 코드를 더 키우면 Factory가 먼저 한도에 닿는다.
+
+## 5. 단계 2 (목 기관 · 오라클 어댑터 · 공개 검증) 결정 사항
+
+| # | 항목 | 결정 | 이유 |
+|---|---|---|---|
+| B1 | rightsHash 인코딩(7.2에 미정) | `keccak256(abi.encode(string registryNo, bytes32 ownerIdHash, uint64 lastReceiptNo, (uint8 kind,uint256 maxAmount,uint64 receiptNo)[] encumbrances))`. 권리 목록은 접수번호 오름차순, 말소된 항목 제외. kind: MORTGAGE=1, SEIZURE=2, INJUNCTION=3, LEASE_REGISTRATION=4 | 임차인이 같은 값을 재현하려면 필드 타입·순서·정렬이 고정되어야 함. Python과 Solidity가 같은 값을 내는지 골든 벡터로 교차 검증(`RightsHash.t.sol`, `test_rights.py`) |
+| B2 | propertyId | `keccak256(bytes(registryNo))` | 설계서가 "매물 ID 해시"라고만 함 |
+| B3 | seniorDebt | MORTGAGE 항목의 채권최고액 합계 | 8.5 예시(근저당 1.5억 → seniorDebt 1.5억)와 일치. 가압류 등은 포함하지 않음 |
+| B4 | ownerIdHash | HMAC-SHA256(등기소 비밀키, 소유자 식별자). 등기소가 열람본과 함께 값을 제공하고 **열람본 전체를 서명**(EIP-191, `rightsHash` 대상). 검증 API는 서명자가 체인의 `registryOracle`과 같은지 확인 | 7.2(재계산 가능)와 10장(HMAC) 충돌 해소(결정). 소유자 식별 자체는 등기소 신뢰에 의존함을 한계로 명시 |
+| B5 | 오라클 제출 방식 | `ORACLE_SUBMIT_MODE=sig`(기본): 오라클 키가 EIP-712 서명, 릴레이어(deployer)가 제출. `direct`: 오라클 키가 직접 전송. 둘 다 통합 테스트 | 8.5의 "누가 무엇을 기록했는지 부인 불가"를 서명으로 구현. 하이브리드 지원 |
+| B6 | 기관 변경 감지 | 목 기관이 DB 변경과 같은 트랜잭션에 outbox 행을 적고 어댑터가 id 순서로 처리(CDC 대역) | 8.5 "CDC 또는 내부 메시지 큐" |
+| B7 | 실패 분류 | revert는 영구 실패(알림), 네트워크 오류는 재시도하며 **같은 기관의 뒤 메시지를 막아 순서 보존** | 등기 접수번호 순서가 뒤바뀌면 최신 상태가 구 상태에 덮이기 때문 |
+| B8 | Heartbeat | 등기소·국세청 오라클 키가 각각 직접 전송(5분 주기, 시작 시 즉시). 실패하면 `alerts` 테이블과 로그에 기록 | C6: 서명 대리 제출 불허 |
+| B9 | 대항력 시각 | `OPPOSABILITY_MODE=calendar`: 전입일 다음 날 00:00 KST(설계서 그대로). `demo`: 전입 후 N초 | 시연에서 하루를 기다릴 수 없음 |
+| B10 | 목 기관의 쓰기 API | `X-Admin-Token` 필수(조회는 공개) | 공개 배포 시 아무나 가스를 소진하지 못하게 |
+| B11 | 은행 `withdraw` | 보유자가 은행에 allowance를 줘야 소각됨(컨트랙트 규칙 C3). 원장은 먼저 차감하고 소각 실패 시 알림 | 은행의 임의 몰수 방지 |
+| B12 | HUG 대위변제 | 어댑터가 필요 시 `approve` 후 `subrogate`. HUG 지갑에 잔액이 있어야 함(은행 목으로 mint) | `transferFrom(msg.sender…)` 구조 |
+
+### 단계 2의 알려진 한계
+- 갱신(renew)용 대항력·보증 입력(`confirmRenewalOpposability`, `approveRenewalGuarantee`)은 목 기관 API로 아직 노출하지 않았다(컨트랙트에는 있고 테스트됨).
+- 서버가 모든 역할의 데모 키를 보관한다. Sepolia 전용 키만 쓰고 공개 배포 시 관리자 토큰으로 보호한다.
+- Windows에서 `TestClient`를 테스트마다 열면 asyncio 이벤트 루프 생성이 간헐적으로 실패(`WinError 10014`)해, 세션당 하나로 재사용한다(환경 문제, 서비스 코드와 무관).
