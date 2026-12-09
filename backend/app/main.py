@@ -14,6 +14,7 @@ from .config import get_settings
 from .db import init_db
 from .mock import bank, civil, hug, registry, tax
 from .oracle import api as oracle_api
+from .demo import api as demo_api
 from .indexer import api as indexer_api
 from .indexer.core import IndexerRunner
 from .oracle.adapter import AdapterRunner
@@ -53,7 +54,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-for r in (registry.router, tax.router, civil.router, hug.router, bank.router, oracle_api.router, verify.router, indexer_api.router):
+for r in (registry.router, tax.router, civil.router, hug.router, bank.router, oracle_api.router, verify.router, indexer_api.router, demo_api.router):
     app.include_router(r)
 
 

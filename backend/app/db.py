@@ -167,6 +167,19 @@ class Checkpoint(Base):
     hash: Mapped[str] = mapped_column(String(66))
 
 
+# ---------------------------------------------------------------- 데모 시나리오 실행
+class DemoRun(Base):
+    __tablename__ = "demo_runs"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    scenario: Mapped[str] = mapped_column(String(1))  # A | B | C
+    mode: Mapped[str] = mapped_column(String(8))  # auto | step
+    status: Mapped[str] = mapped_column(String(10), default="created")  # created|running|paused|done|failed
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    ctx: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 # ---------------------------------------------------------------- 엔진/세션
 _engine = None
 _Session: sessionmaker[Session] | None = None
