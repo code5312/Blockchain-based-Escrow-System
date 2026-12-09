@@ -38,3 +38,6 @@ data/
 .DS_Store
 Thumbs.db
 reports/slither.txt
+deployments/local*.json
+deployments/pytest*.json
+backend/data/
