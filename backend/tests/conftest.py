@@ -89,6 +89,7 @@ def app_env(anvil_env, tmp_path_factory):
         "DEPLOYMENT_NAME": anvil_env["name"],
         "DATABASE_URL": f"sqlite:///{tmp_path_factory.mktemp('db') / 'test.db'}",
         "ADAPTER_ENABLED": "false",
+        "INDEXER_ENABLED": "false",
         "ADMIN_API_TOKEN": "test-token",
         "OWNER_HMAC_SECRET": "test-secret",
         "OPPOSABILITY_MODE": "demo",

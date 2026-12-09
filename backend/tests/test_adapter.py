@@ -15,26 +15,7 @@ from app.db import Alert, Outbox, session
 from app.oracle import adapter
 from app.rights import hx, property_id
 from app.signing import recover
-
-H = {"X-Admin-Token": "test-token"}
-STATES = ["Created", "Funded", "Active", "Closed", "Expired", "Cancelled", "Subrogated"]
-
-
-def rno() -> str:
-    return "T-" + uuid.uuid4().hex[:10]
-
-
-def drain() -> int:
-    db = session()
-    try:
-        return adapter.process_outbox(db, get_chain())
-    finally:
-        db.close()
-
-
-def mine(chain) -> None:
-    chain.w3.provider.make_request("evm_mine", [])
-
+from tests.helpers import DEPOSIT, H, STATES, create_property, drain, make_deal, mine, rno  # noqa: F401
 
 @pytest.fixture(params=["sig", "direct"])
 def client(app_env, http, request):
@@ -47,13 +28,6 @@ def client(app_env, http, request):
     os.environ.pop("ORACLE_SUBMIT_MODE", None)
     config.get_settings.cache_clear()
     chain_mod.reset_chain()
-
-
-def create_property(c, n=None, owner="DEMO-OWNER-001"):
-    n = n or rno()
-    r = c.post("/mock/registry/properties", headers=H, json={"registry_no": n, "address": "가상 주소", "owner_id": owner})
-    assert r.status_code == 200, r.text
-    return n
 
 
 # ---------------------------------------------------------------- 인증
@@ -252,40 +226,6 @@ def test_oracle_stale_after_ttl_blocks_release(client):
 
 
 # ---------------------------------------------------------------- 시나리오 A/B (목 기관 → 어댑터 → 체인)
-DEPOSIT = 1_000_000
-
-
-def make_deal(c):
-    chain = get_chain()
-    n = create_property(c)
-    c.post("/mock/hug/eligibility", headers=H, json={"registry_no": n, "eligible": True})
-    drain()
-    db = session()
-    adapter.send_heartbeats(db, chain)
-    db.close()
-
-    pid = property_id(n)
-    now = chain.now()
-    landlord, tenant = chain.address("landlord"), chain.address("tenant")
-    chain.send("broker", chain.factory.functions.createEscrow(pid, landlord, tenant, DEPOSIT, now + 86400, now + 86400 * 730, b"\x01" * 32))
-    esc_addr = chain.factory.functions.activeEscrow(pid).call()
-    esc = chain.escrow(esc_addr)
-    chain.send("landlord", esc.functions.sign())
-    chain.send("tenant", esc.functions.sign())
-
-    c.post("/mock/bank/deposit", headers=H, json={"address": tenant, "amount": DEPOSIT})
-    drain()
-    chain.send("tenant", chain.token.functions.approve(esc_addr, DEPOSIT))
-    chain.send("tenant", esc.functions.depositFunds(DEPOSIT))
-
-    c.post("/mock/hug/guarantee", headers=H, json={"escrow_address": esc_addr, "approve": True})
-    c.post("/mock/civil/move-in", headers=H, json={"escrow_address": esc_addr, "tenant_address": tenant})
-    drain()
-    time.sleep(2.2)  # 대항력 시각(데모: 전입 후 1초) 경과
-    mine(chain)
-    return n, esc, landlord, tenant
-
-
 def test_scenario_A_normal_path_via_mock_institutions(client):
     chain = get_chain()
     n, esc, landlord, tenant = make_deal(client)
