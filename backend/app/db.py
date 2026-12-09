@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine, event
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 from .config import get_settings
@@ -115,6 +115,56 @@ class Meta(Base):
     __tablename__ = "meta"
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")
+
+
+# ---------------------------------------------------------------- 인덱서
+class IndexedEvent(Base):
+    """체인 이벤트 로그. (tx_hash, log_index)로 멱등 삽입한다."""
+
+    __tablename__ = "indexed_events"
+    __table_args__ = (
+        UniqueConstraint("tx_hash", "log_index", name="uq_event_tx_log"),
+        Index("ix_event_escrow", "escrow_address", "block_number", "log_index"),
+        Index("ix_event_property", "property_id", "block_number", "log_index"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    block_number: Mapped[int] = mapped_column(BigInteger, index=True)
+    block_hash: Mapped[str] = mapped_column(String(66))
+    block_timestamp: Mapped[int] = mapped_column(BigInteger)
+    tx_hash: Mapped[str] = mapped_column(String(66))
+    log_index: Mapped[int] = mapped_column(Integer)
+    tx_from: Mapped[str] = mapped_column(String(42))  # 트랜잭션 전송자(sig 모드에서는 릴레이어)
+    signer: Mapped[str | None] = mapped_column(String(42), nullable=True)  # EIP-712 서명자 = 실제 기록 주체(복원 가능할 때)
+    contract: Mapped[str] = mapped_column(String(16))  # registry|factory|escrow|token
+    address: Mapped[str] = mapped_column(String(42))
+    name: Mapped[str] = mapped_column(String(48), index=True)
+    args: Mapped[dict[str, Any]] = mapped_column(JSON)
+    escrow_address: Mapped[str | None] = mapped_column(String(42), nullable=True)
+    property_id: Mapped[str | None] = mapped_column(String(66), nullable=True)
+
+
+class EscrowIndex(Base):
+    """Factory 가 만든 에스크로(=신뢰할 수 있는 에스크로). 생성 트랜잭션 입력에서 계약 조건을 복원한다."""
+
+    __tablename__ = "escrow_index"
+    address: Mapped[str] = mapped_column(String(42), primary_key=True)
+    property_id: Mapped[str] = mapped_column(String(66), index=True)
+    landlord: Mapped[str] = mapped_column(String(42), index=True)
+    tenant: Mapped[str] = mapped_column(String(42), index=True)
+    deposit: Mapped[int] = mapped_column(BigInteger)
+    balance_date: Mapped[int] = mapped_column(BigInteger)
+    end_date: Mapped[int] = mapped_column(BigInteger)
+    doc_hash: Mapped[str] = mapped_column(String(66))
+    created_block: Mapped[int] = mapped_column(BigInteger, index=True)
+    created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class Checkpoint(Base):
+    """reorg 감지용 블록 해시 체크포인트."""
+
+    __tablename__ = "index_checkpoints"
+    number: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    hash: Mapped[str] = mapped_column(String(66))
 
 
 # ---------------------------------------------------------------- 엔진/세션

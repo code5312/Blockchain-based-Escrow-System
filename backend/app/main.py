@@ -14,6 +14,8 @@ from .config import get_settings
 from .db import init_db
 from .mock import bank, civil, hug, registry, tax
 from .oracle import api as oracle_api
+from .indexer import api as indexer_api
+from .indexer.core import IndexerRunner
 from .oracle.adapter import AdapterRunner
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -27,8 +29,14 @@ async def lifespan(app: FastAPI):
     if s.adapter_enabled:
         runner = AdapterRunner(get_chain)
         runner.start()
+    indexer = None
+    if s.indexer_enabled:
+        indexer = IndexerRunner(get_chain)
+        indexer.start()
     app.state.runner = runner
     yield
+    if indexer:
+        await indexer.stop()
     if runner:
         await runner.stop()
 
@@ -45,7 +53,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-for r in (registry.router, tax.router, civil.router, hug.router, bank.router, oracle_api.router, verify.router):
+for r in (registry.router, tax.router, civil.router, hug.router, bank.router, oracle_api.router, verify.router, indexer_api.router):
     app.include_router(r)
 
 

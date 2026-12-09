@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     demo_opposability_delay_seconds: int = Field(60, alias="DEMO_OPPOSABILITY_DELAY_SECONDS")
     max_attempts: int = Field(5, alias="ADAPTER_MAX_ATTEMPTS")
 
+    indexer_enabled: bool = Field(True, alias="INDEXER_ENABLED")
+    indexer_poll_seconds: float = Field(3.0, alias="INDEXER_POLL_SECONDS")
+    # reorg 에 대비해 head - CONFIRMATIONS 까지만 확정 처리한다(로컬 anvil 은 0, Sepolia 는 2 이상 권장)
+    confirmations: int = Field(2, alias="CONFIRMATIONS")
+    # eth_getLogs 한 번에 조회할 블록 수. 공급자 제한(확인 필요)에 걸리면 자동으로 절반으로 줄여 재시도한다
+    log_block_range: int = Field(500, alias="LOG_BLOCK_RANGE")
+
     deployer_private_key: SecretStr | None = Field(None, alias="DEPLOYER_PRIVATE_KEY")
     admin_private_key: SecretStr | None = Field(None, alias="ADMIN_PRIVATE_KEY")
     bank_private_key: SecretStr | None = Field(None, alias="BANK_PRIVATE_KEY")
