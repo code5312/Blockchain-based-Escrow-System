@@ -68,7 +68,8 @@ def main() -> int:
     alias = "local" if a.rehearsal else "sepolia"
     fenv.update({"DEPLOYMENT_NAME": name, "SEPOLIA_RPC_URL": rpc if not a.rehearsal else "", "LOCAL_RPC_URL": rpc if a.rehearsal else "",
                  "ETHERSCAN_API_KEY": env.get("ETHERSCAN_API_KEY", "")})
-    cmd = [foundry("forge"), "script", "script/Deploy.s.sol", "--rpc-url", alias, "--broadcast", "--slow"]
+    # --skip-simulation: 가스를 forge 로컬 계산이 아니라 RPC(eth_estimateGas)로 추정한다. Sepolia 의 현재 상태 생성 가스는 로컬 EVM 보다 훨씬 크다.
+    cmd = [foundry("forge"), "script", "script/Deploy.s.sol", "--rpc-url", alias, "--broadcast", "--slow", "--skip-simulation"]
     if verify:
         cmd += ["--verify", "--chain", "sepolia", "--retries", "10", "--delay", "15"]
     print("\nforge script 실행 중… (RPC·키는 환경변수로 전달, 인자에 노출하지 않음)")

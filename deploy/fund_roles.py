@@ -22,6 +22,22 @@ def plan(balances: dict[str, float], target: float, deployer_reserve: float) -> 
     return need
 
 
+def send_eth(w3, acct, to: str, value: int, nonce: int) -> str:
+    """ETH 를 보내고 영수증이 성공인지 확인한다.
+
+    가스는 21000 으로 고정하지 않고 RPC 에 묻는다. 2026-12 Sepolia 는 처음 쓰는 주소로의 송금에 약 207,000 가스가 든다.
+    """
+    gas = w3.eth.estimate_gas({"from": acct.address, "to": to, "value": value})
+    tip = w3.eth.max_priority_fee
+    tx = {"to": to, "value": value, "gas": gas * 12 // 10, "nonce": nonce, "chainId": w3.eth.chain_id,
+          "maxFeePerGas": w3.eth.get_block("latest")["baseFeePerGas"] * 2 + tip, "maxPriorityFeePerGas": tip}
+    h = w3.eth.send_raw_transaction(acct.sign_transaction(tx).raw_transaction)
+    receipt = w3.eth.wait_for_transaction_receipt(h, timeout=180)
+    if receipt["status"] != 1:
+        raise SystemExit(f"송금 실패(status 0): {h.hex()}")
+    return h.hex()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--target", type=float, default=DEFAULT_MIN_ETH, help="역할당 목표 잔액(ETH)")
@@ -57,11 +73,8 @@ def main() -> int:
     acct = Account.from_key(env["DEPLOYER_PRIVATE_KEY"])
     nonce = w3.eth.get_transaction_count(acct.address, "pending")
     for r, v in need.items():
-        tx = {"to": addrs[r], "value": w3.to_wei(v, "ether"), "gas": 21000, "nonce": nonce, "chainId": SEPOLIA_CHAIN_ID,
-              "maxFeePerGas": w3.eth.get_block("latest")["baseFeePerGas"] * 2 + w3.eth.max_priority_fee, "maxPriorityFeePerGas": w3.eth.max_priority_fee}
-        h = w3.eth.send_raw_transaction(acct.sign_transaction(tx).raw_transaction)
-        w3.eth.wait_for_transaction_receipt(h, timeout=180)
-        print(f"  전송 완료 {r}: {h.hex()}")
+        h = send_eth(w3, acct, addrs[r], w3.to_wei(v, "ether"), nonce)
+        print(f"  전송 완료 {r}: {h}")
         nonce += 1
     return 0
 
