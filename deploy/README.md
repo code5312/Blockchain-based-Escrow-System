@@ -7,7 +7,7 @@
 
 | 항목 | 방법 | 비고 |
 |---|---|---|
-| Sepolia ETH | `python backend/scripts/gen_demo_keys.py`가 출력한 **DEPLOYER 주소 한 곳**에 파우셋으로 받는다 | 메인넷 자금·개인 지갑 키 금지. 약 0.2 ETH면 충분(아래 표) |
+| Sepolia ETH | `python backend/scripts/gen_demo_keys.py`가 출력한 **DEPLOYER 주소 한 곳**에 파우셋으로 받는다 | 메인넷 자금·개인 지갑 키 금지. 0.05 ETH면 충분(아래 표) |
 | RPC URL | Alchemy 또는 Infura 무료 키 → `.env`의 `SEPOLIA_RPC_URL`, `RPC_URL` | 키가 들어 있으므로 인자·로그에 노출하지 않는다 |
 | Etherscan API 키 | Etherscan 무료 계정 → `.env`의 `ETHERSCAN_API_KEY` | 소스 검증용 |
 | 타이밍 | `deploy/sepolia.env.example`의 4줄을 `.env`에 복사 | 설계서 기본값과 다름(CHANGES C7) |
@@ -25,14 +25,15 @@ python deploy/preflight.py --run-tests        # 저장소·환경변수·slither
 
 ```bash
 python deploy/fund_roles.py                   # 드라이런: 누구에게 얼마를 보낼지만 출력
-python deploy/fund_roles.py --yes             # DEPLOYER → 각 역할(기본 0.02 ETH). 배포 가스는 DEPLOYER 에 남겨 둔다
+python deploy/fund_roles.py --yes             # DEPLOYER → 각 역할(기본 0.003 ETH). 배포 가스는 DEPLOYER 에 남겨 둔다
 ```
 
 ## 3. 컨트랙트 배포 + Etherscan 검증
 
 ```bash
-python deploy/deploy_sepolia.py               # 점검만
-python deploy/deploy_sepolia.py --yes         # 배포 + 검증 + deployments/sepolia.json 기록(주소에 코드가 있는지 확인)
+# 먼저 .env.production 을 만든다: python deploy/make_prod_env.py
+python deploy/deploy_sepolia.py --env-file .env.production               # 점검만
+python deploy/deploy_sepolia.py --env-file .env.production --yes         # 배포 + 검증 + deployments/sepolia.json 기록(주소에 코드가 있는지 확인)
 git add deployments/sepolia.json && git commit -m "feat: add Sepolia deployment addresses"
 ```
 `--rehearsal http://127.0.0.1:8545`로 로컬 anvil 에 같은 파이프라인을 미리 돌려 볼 수 있다.

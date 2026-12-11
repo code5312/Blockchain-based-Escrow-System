@@ -35,8 +35,9 @@ def main() -> int:
     ap.add_argument("--yes", action="store_true", help="실제로 배포(트랜잭션 전송)")
     ap.add_argument("--rehearsal", metavar="RPC", help="로컬 RPC 로 리허설(예: http://127.0.0.1:8545)")
     ap.add_argument("--no-verify", action="store_true", help="Etherscan 검증 생략")
+    ap.add_argument("--env-file", default=None, help="기본 .env (공개 배포는 .env.production)")
     a = ap.parse_args()
-    env = load_env()
+    env = load_env(Path(a.env_file) if a.env_file else None)
 
     if a.rehearsal:
         rpc, name, verify = a.rehearsal, "rehearsal", False

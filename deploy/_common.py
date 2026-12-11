@@ -16,9 +16,10 @@ for _s in (sys.stdout, sys.stderr):  # Windows 콘솔(cp949)에서도 한글·�
 ROOT = Path(__file__).resolve().parents[1]
 SEPOLIA_CHAIN_ID = 11155111
 ROLES = ["DEPLOYER", "ADMIN", "BANK", "HUG", "REGISTRY_ORACLE", "TAX_ORACLE", "CIVIL_ORACLE", "BROKER", "LANDLORD", "TENANT"]
-# 시연에 필요한 최소 잔액(ETH). 배포 가스 약 7M(Factory 4.8M + Registry 1.3M + Token 0.6M)를 고려해 deployer 에 여유를 둔다.
-MIN_BALANCE_ETH = {"DEPLOYER": 0.08, "ADMIN": 0.01}
-DEFAULT_MIN_ETH = 0.02
+# 시연에 필요한 최소 잔액(ETH). 가스 1 gwei 기준: deployer 0.02 ETH = 2천만 가스(배포 약 7M + 오라클 중계),
+# 역할당 0.003 ETH = 3백만 가스. 2026-12 Sepolia 실측 가스 가격은 0.001 gwei 미만이라 여유가 크다.
+MIN_BALANCE_ETH = {"DEPLOYER": 0.02}
+DEFAULT_MIN_ETH = 0.003
 PLACEHOLDER = re.compile(r"<[^>]*>|^$|change-me|your[_-]?key", re.I)
 
 
