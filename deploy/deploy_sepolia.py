@@ -30,6 +30,15 @@ def validate_deployment(path: Path, w3, expect_chain: int) -> dict:
     return d
 
 
+def discard_if_not_deployed(path: Path, w3) -> bool:
+    """결과 파일의 주소 중 코드가 없는 것이 있으면 파일을 지우고 True."""
+    d = json.loads(path.read_text(encoding="utf-8"))
+    if all(len(w3.eth.get_code(d[k])) > 0 for k in ADDR_KEYS):
+        return False
+    path.unlink()
+    return True
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--yes", action="store_true", help="실제로 배포(트랜잭션 전송)")
@@ -76,11 +85,14 @@ def main() -> int:
     res = run(cmd, env=fenv, cwd=ROOT / "contracts", check=False)
     tail = "\n".join(res.stdout.splitlines()[-25:])
     print(tail)
+    path = ROOT / "deployments" / f"{name}.json"
     if res.returncode != 0:
         print(res.stderr[-1500:], file=sys.stderr)
+        # forge 는 전송 전에 결과 파일을 먼저 쓴다. 체인에 코드가 없으면 가짜 주소이므로 지운다.
+        if path.exists() and discard_if_not_deployed(path, w3):
+            print(f"{path.name} 의 주소에 코드가 없어 파일을 삭제했습니다.", file=sys.stderr)
         return res.returncode
 
-    path = ROOT / "deployments" / f"{name}.json"
     if "simulate on-chain transactions pass a RPC URL" in res.stdout:  # 체인에 전송되지 않고 시뮬레이션만 된 경우
         path.unlink(missing_ok=True)
         sys.exit("forge 가 RPC 없이 시뮬레이션만 실행했습니다. 배포가 이루어지지 않았습니다(결과 파일 삭제).")
