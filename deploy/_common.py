@@ -14,6 +14,7 @@ for _s in (sys.stdout, sys.stderr):  # Windows 콘솔(cp949)에서도 한글·�
         pass
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT / "backend"))  # app.rpc: RPC URL 의 키를 예외에서 지우는 provider
 SEPOLIA_CHAIN_ID = 11155111
 ROLES = ["DEPLOYER", "ADMIN", "BANK", "HUG", "REGISTRY_ORACLE", "TAX_ORACLE", "CIVIL_ORACLE", "BROKER", "LANDLORD", "TENANT"]
 # 시연에 필요한 최소 잔액(ETH). 가스 1 gwei 기준: deployer 0.02 ETH = 2천만 가스(배포 약 7M + 오라클 중계),
@@ -59,7 +60,9 @@ def foundry(name: str) -> str:
 def web3_for(rpc: str):
     from web3 import Web3
 
-    w3 = Web3(Web3.HTTPProvider(rpc, request_kwargs={"timeout": 30}))
+    from app.rpc import SafeHTTPProvider
+
+    w3 = Web3(SafeHTTPProvider(rpc, request_kwargs={"timeout": 30}))
     if not w3.is_connected():
         raise SystemExit("RPC 에 연결할 수 없습니다 (SEPOLIA_RPC_URL 을 확인하세요)")
     return w3

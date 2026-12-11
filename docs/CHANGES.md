@@ -145,6 +145,8 @@
 | D8 | 인덱서 | getLogs 범위 제한을 한 번 알아내면 프로세스 수명 동안 기억 | 틱마다 새 인스턴스라 무료 RPC 제한(예: 10블록)에서 매번 실패·재시도하던 문제 |
 | D9 | 호스팅(변경) | 무료 하이브리드: 컨트랙트 Sepolia, 프론트 Vercel, 백엔드는 로컬 PC + Cloudflare Tunnel. D6 의 Fly.io 는 선택지로만 남김 | 사용자 선택(비용 0). 데모하는 동안에만 백엔드가 켜져 있다 |
 | D10 | 로컬 Compose 배포 | `forge script --rpc-url` 명시, 배포 후 `cast code` 검사, forge 산출물은 컨테이너 `/tmp`, 대위변제 유예 60초 | `ETH_RPC_URL`은 무시되어 시뮬레이션만 했고(에스크로 생성에서야 실패), Windows 마운트에 기록하면 권한 오류가 났다 |
+| D11 | Sepolia 가스 | 송금·배포 가스를 RPC 추정값으로 사용(`--skip-simulation`), 송금 영수증 status 확인 | 새 주소로의 송금에 약 207,000 가스가 필요해 21000 고정 송금이 전부 실패했는데 성공으로 표시됐다 |
+| D12 | RPC 키 보호 | `SafeHTTPProvider`가 예외에서 URL 의 키를 제거하고 로그 출력에도 한 번 더 적용. 공급자 오류 본문은 보존, HTTP 429 는 범위 축소 대상에서 제외 | requests 예외가 키가 든 URL 을 그대로 로그에 남겼다. 같은 문자열이 DB 를 거쳐 API 로 나갈 수 있었고, 본문이 없어 Alchemy 무료 플랜의 10블록 제한을 인덱서가 알아보지 못했다 |
 
 ### 단계 5의 알려진 한계
 - Docker Compose 전체 실행은 Windows Docker Desktop(29.9.2)에서 검증했다: 이미지 빌드, 시나리오 A(Closed)·B(Cancelled)·C(Subrogated) 스모크 통과. Linux 호스트와 Fly.io 에서는 확인하지 않았다.

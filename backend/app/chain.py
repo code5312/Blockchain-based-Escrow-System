@@ -12,6 +12,7 @@ from web3.contract import Contract
 from web3.exceptions import ContractLogicError
 
 from .config import ROLE_NAMES, Settings, get_settings
+from .rpc import SafeHTTPProvider
 
 ABI_DIR = Path(__file__).parent / "abi"
 
@@ -27,7 +28,7 @@ def load_abi(name: str) -> list[dict[str, Any]]:
 class Chain:
     def __init__(self, settings: Settings | None = None):
         self.s = settings or get_settings()
-        self.w3 = Web3(Web3.HTTPProvider(self.s.rpc_url, request_kwargs={"timeout": 30}))
+        self.w3 = Web3(SafeHTTPProvider(self.s.rpc_url, request_kwargs={"timeout": 30}))
         path = self.s.deployment_path
         if not path.exists():
             raise RuntimeError(f"배포 파일이 없습니다: {path} (forge script 로 먼저 배포하세요)")

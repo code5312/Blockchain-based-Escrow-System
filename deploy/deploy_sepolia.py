@@ -83,11 +83,13 @@ def main() -> int:
         cmd += ["--verify", "--chain", "sepolia", "--retries", "10", "--delay", "15"]
     print("\nforge script 실행 중… (RPC·키는 환경변수로 전달, 인자에 노출하지 않음)")
     res = run(cmd, env=fenv, cwd=ROOT / "contracts", check=False)
-    tail = "\n".join(res.stdout.splitlines()[-25:])
+    from app.rpc import redact
+
+    tail = redact("\n".join(res.stdout.splitlines()[-25:]))
     print(tail)
     path = ROOT / "deployments" / f"{name}.json"
     if res.returncode != 0:
-        print(res.stderr[-1500:], file=sys.stderr)
+        print(redact(res.stderr)[-1500:], file=sys.stderr)
         # forge 는 전송 전에 결과 파일을 먼저 쓴다. 체인에 코드가 없으면 가짜 주소이므로 지운다.
         if path.exists() and discard_if_not_deployed(path, w3):
             print(f"{path.name} 의 주소에 코드가 없어 파일을 삭제했습니다.", file=sys.stderr)

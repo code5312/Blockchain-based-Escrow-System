@@ -293,6 +293,8 @@ class Indexer:
 
 
 def _is_range_error(e: Exception) -> bool:
+    if getattr(e, "status", None) == 429:  # 요청 속도 제한은 범위를 줄여도 해결되지 않는다(다음 틱에 재시도)
+        return False
     m = str(e).lower()
     return any(k in m for k in ("range", "limit", "too many", "exceed", "10000", "query returned more", "timeout", "block"))
 

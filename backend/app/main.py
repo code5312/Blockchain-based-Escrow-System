@@ -18,8 +18,10 @@ from .demo import api as demo_api
 from .indexer import api as indexer_api
 from .indexer.core import IndexerRunner
 from .oracle.adapter import AdapterRunner
+from .rpc import install_log_redaction
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+install_log_redaction()
 
 
 @asynccontextmanager
