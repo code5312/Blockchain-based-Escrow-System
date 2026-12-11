@@ -151,6 +151,6 @@
 ### 단계 5의 알려진 한계
 - Docker Compose 전체 실행은 Windows Docker Desktop(29.9.2)에서 검증했다: 이미지 빌드, 시나리오 A(Closed)·B(Cancelled)·C(Subrogated) 스모크 통과. Linux 호스트와 Fly.io 에서는 확인하지 않았다.
 - `fly.toml`의 `auto_stop_machines = "off"` 문자열 값과 `fly launch --copy-config` 동작은 flyctl 이 없어 **검증하지 못했다**(확인 필요).
-- 실제 Sepolia 배포·Etherscan 검증·원격 스모크 테스트는 아직 수행하지 않았다(RPC·Etherscan 키·Sepolia ETH 필요, 사용자 승인 대기).
+- Sepolia 배포와 Etherscan 검증을 마쳤고(2026-12-11), 시나리오 A 스모크 테스트가 통과했다(`Closed`, 304초). 시나리오 B·C 는 Sepolia 에서 실행하지 않았다.
 - 호스팅 요금은 웹 검색 기준이며 Railway 수치는 제3자 자료다.
 - 공개 배포의 쓰기 API 는 관리자 토큰 하나로만 보호되고 속도 제한은 없다.
