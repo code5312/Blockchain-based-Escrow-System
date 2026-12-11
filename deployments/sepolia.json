@@ -1,0 +1,20 @@
+{
+  "EscrowFactory": "0x053064D6fc439c704d795020d57E78eD44aD7734",
+  "KRWDepositToken": "0x7Ac869e82a8CA8d5D4Aaa45d892B05FD60DD8741",
+  "PropertyRegistry": "0xedE952B967b91794AEb540ac449b8E9BB1B021de",
+  "chainId": 11155111,
+  "deployBlock": 12314521,
+  "heartbeatTtl": 600,
+  "refundGrace": 3600,
+  "roles": {
+    "admin": "0xA3e2eF9Ca691133164C16De599cE311ed984B830",
+    "bank": "0x5A97DF44E0b4A2f07bAe378292c86149CB64F820",
+    "broker": "0x946647994c3348ce6453523b3C98A4cEd9a47F24",
+    "civilOracle": "0x941e17f073792648b1c934dA27a06c87E33243c6",
+    "hug": "0x13912Ab4cBE92b239a8f99A5d6f6bdcC9cf666f5",
+    "registryOracle": "0x135De680fA3E3232A7e9544429919Ce3ab00ad2A",
+    "taxOracle": "0x35Bd4AE20A94Cf1697F1f6739fa270865E9070b0"
+  },
+  "signWindow": 3600,
+  "subrogationGrace": 60
+}
