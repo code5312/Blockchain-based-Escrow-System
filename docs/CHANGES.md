@@ -148,6 +148,8 @@
 | D11 | Sepolia 가스 | 송금·배포 가스를 RPC 추정값으로 사용(`--skip-simulation`), 송금 영수증 status 확인 | 새 주소로의 송금에 약 207,000 가스가 필요해 21000 고정 송금이 전부 실패했는데 성공으로 표시됐다 |
 | D12 | RPC 키 보호 | `SafeHTTPProvider`가 예외에서 URL 의 키를 제거하고 로그 출력에도 한 번 더 적용. 공급자 오류 본문은 보존, HTTP 429 는 범위 축소 대상에서 제외 | requests 예외가 키가 든 URL 을 그대로 로그에 남겼다. 같은 문자열이 DB 를 거쳐 API 로 나갈 수 있었고, 본문이 없어 Alchemy 무료 플랜의 10블록 제한을 인덱서가 알아보지 못했다 |
 
+| D13 | 데모 실행 | `deploy/start_demo.py`: 백엔드 시작 재시도(WinError 10014), 터널은 백엔드 준비 후 발급·429 재시도·새 로그만 읽기·접속 확인, 종료 시 둘 다 정리 | 수동으로 따로 띄우면 백엔드 실패 시 터널만 남거나 이전 로그의 낡은 주소를 읽는 문제가 있었다 |
+
 ### 단계 5의 알려진 한계
 - Docker Compose 전체 실행은 Windows Docker Desktop(29.9.2)에서 검증했다: 이미지 빌드, 시나리오 A(Closed)·B(Cancelled)·C(Subrogated) 스모크 통과. Linux 호스트와 Fly.io 에서는 확인하지 않았다.
 - `fly.toml`의 `auto_stop_machines = "off"` 문자열 값과 `fly launch --copy-config` 동작은 flyctl 이 없어 **검증하지 못했다**(확인 필요).

@@ -251,11 +251,11 @@ python deploy/deploy_sepolia.py --env-file .env.production --yes
 ### 백엔드와 프론트엔드 연결
 
 ```bash
-# 터미널 1: 내 PC에서 백엔드를 Sepolia에 연결
-python deploy/run_hybrid.py --cors https://<앱이름>.vercel.app
-# 터미널 2: 임시 공개 주소 만들기
-cloudflared tunnel --url http://127.0.0.1:8000
+# 내 PC에서 백엔드를 Sepolia에 연결하고 임시 공개 주소까지 만든다 (종료: Ctrl+C)
+python deploy/start_demo.py --cors https://<앱이름>.vercel.app
 ```
+
+백엔드 시작 실패 시 재시도, 터널 발급 제한(429) 시 재시도, 새 주소의 접속 확인을 자동으로 처리합니다. 각각 따로 실행하려면 `deploy/run_hybrid.py`와 `cloudflared tunnel --url http://127.0.0.1:8000`을 씁니다.
 
 Vercel에서 저장소를 가져온 뒤 Root Directory를 `frontend`로 지정하고 환경변수를 넣습니다.
 
@@ -278,6 +278,7 @@ Vercel에서 저장소를 가져온 뒤 Root Directory를 `frontend`로 지정�
 | `deploy/deploy_sepolia.py` | `--yes`, `--rehearsal`, `--no-verify`, `--env-file` | 배포와 소스 검증 |
 | `deploy/make_prod_env.py` | `--cors`, `--force` | `.env.production` 생성 |
 | `deploy/run_hybrid.py` | `--cors`, `--port` | 로컬 백엔드를 Sepolia에 연결 |
+| `deploy/start_demo.py` | `--cors`, `--port` | 백엔드와 터널을 한 번에 실행 |
 | `deploy/smoke_test.py` | `--api`, `--scenario`, `--timeout` | 배포된 API로 시나리오 실행. 토큰은 `SMOKE_ADMIN_TOKEN` 환경변수 |
 
 ---
@@ -347,6 +348,7 @@ Vercel에서 저장소를 가져온 뒤 Root Directory를 `frontend`로 지정�
 |---|---|
 | 점검에서 `chainId=1` | RPC URL이 메인넷입니다. `eth-sepolia` 주소로 바꿉니다 |
 | 배포 시 `invalid API key` | Etherscan API 키를 다시 확인합니다 |
+| 백엔드가 `WinError 10014`로 시작하지 못함 | Windows 소켓의 간헐적 오류입니다. `start_demo.py`가 자동으로 재시도합니다 |
 | 화면은 뜨는데 데이터가 없음 | 백엔드나 터널이 꺼졌거나, 터널 주소가 바뀌었습니다. `VITE_API_URL`을 갱신해 재배포하고 `--cors`에 Vercel 주소를 넣습니다 |
 | `release()`가 `oracle stale`로 실패 | 백엔드가 꺼져 Heartbeat가 만료되었습니다. 백엔드를 켜고 첫 신호를 기다립니다 |
 | 컨트랙트 의존성을 찾지 못함 | `git submodule update --init --recursive` |

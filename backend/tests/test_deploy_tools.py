@@ -11,6 +11,7 @@ import fund_roles  # noqa: E402
 import make_prod_env  # noqa: E402
 import preflight  # noqa: E402
 import smoke_test  # noqa: E402
+import start_demo  # noqa: E402
 from _common import ROLES, is_placeholder  # noqa: E402
 
 KEY = "0x" + "ab12" * 16  # 64 hex, 반복 패턴이 아닌 값
@@ -131,3 +132,19 @@ def test_prod_env_has_strong_fresh_secrets_and_sepolia_timings():
     assert get(a, "SUBROGATION_GRACE_SECONDS") == "60" and get(a, "CORS_ORIGINS") == "https://app.example"
     assert get(a, "DATABASE_URL") == "sqlite:////data/safejeonse.db"
     assert get(a, "DEPLOYER_PRIVATE_KEY") == GOOD_ENV["DEPLOYER_PRIVATE_KEY"]
+
+
+def test_tunnel_url_is_parsed_from_cloudflared_log():
+    log = (
+        "INF Requesting new quick Tunnel on trycloudflare.com...\n"
+        "INF +----------------------------+\n"
+        "INF |  https://ordinance-submit-surfaces-slightly.trycloudflare.com  |\n"
+    )
+    assert start_demo.parse_tunnel_url(log) == "https://ordinance-submit-surfaces-slightly.trycloudflare.com"
+
+
+def test_tunnel_url_ignores_api_host_and_failures():
+    # 발급 실패(429) 로그에는 주소가 없고, 안내문의 api.trycloudflare.com 은 주소로 읽으면 안 된다
+    assert start_demo.parse_tunnel_url("quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed") is None
+    assert start_demo.parse_tunnel_url("INF requesting https://api.trycloudflare.com/tunnel") is None
+    assert start_demo.parse_tunnel_url("") is None
