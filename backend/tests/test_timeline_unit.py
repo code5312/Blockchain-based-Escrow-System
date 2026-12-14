@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 from app.db import EscrowIndex, IndexedEvent
-from app.indexer.timeline import Labels, derive_state, describe
+from app.indexer.timeline import Labels, derive_state, describe, kst, subj
 
 L, T, H = "0x" + "a1" * 20, "0x" + "b2" * 20, "0x" + "c3" * 20
 NEW = "0x" + "d4" * 20
@@ -124,3 +124,32 @@ def test_refund_reason_text_covers_all_contract_reasons():
     who = Labels({}, esc())
     texts = {describe(ev("Refunded", tenant=T, amount=1, reason=r), who, esc())[1] for r in range(5)}
     assert len(texts) == 5  # 사유 5종이 모두 구별되어 표시된다
+
+
+def test_subject_particle_follows_the_last_syllable():
+    assert subj("임차인") == "임차인이"      # 받침 있음
+    assert subj("임대인") == "임대인이"
+    assert subj("공인중개사") == "공인중개사가"  # 받침 없음
+    assert subj("HUG") == "HUG가"
+    assert subj("0x5FB8…2756") == "0x5FB8…2756 주소가"  # 주소는 끝 글자로 조사를 알 수 없어 풀어 쓴다
+
+
+def test_deposit_text_uses_the_right_particle_for_tenant_and_address():
+    who = Labels({}, esc())
+    _, text = describe(ev("Deposited", **{"from": T}, amount=20_000_000, total=20_000_000), who, esc())
+    assert "임차인이 20,000,000원을 예치" in text and "임차인가" not in text
+    _, text = describe(ev("Deposited", **{"from": NEW}, amount=1, total=1), who, esc())
+    assert "주소가 1원을 예치" in text
+
+
+def test_opposability_time_is_shown_in_korean_time():
+    assert kst(1_797_209_580) == "2026-12-14 09:53 (한국 시간)"  # 2026-12-14 00:53 UTC
+    _, text = describe(ev("OpposabilityConfirmed", effectiveAt=1_797_209_580), Labels({}, esc()), esc())
+    assert "UTC" not in text and "한국 시간" in text
+
+
+def test_relayer_wallet_gets_a_label_instead_of_a_bare_address():
+    relayer = "0x1293" + "0" * 32 + "E920"
+    who = Labels({"roles": {}}, esc(), relayer=relayer)
+    assert who(relayer) == "서버 제출 지갑"
+    assert who(relayer.lower()) == "서버 제출 지갑"

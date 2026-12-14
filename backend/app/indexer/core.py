@@ -24,6 +24,7 @@ from ..chain import Chain, load_abi
 from ..config import get_settings
 from ..signing import recover
 from ..db import Checkpoint, EscrowIndex, IndexedEvent, alert, meta_get, meta_set, session
+from ..rpc import describe_error
 
 log = logging.getLogger("safejeonse.indexer")
 CURSOR_KEY = "indexer:cursor"
@@ -333,7 +334,8 @@ class IndexerRunner:
                 log.exception("indexer tick failed")
                 db = session()
                 try:
-                    alert(db, "ERROR", "indexer", f"인덱서 오류: {type(e).__name__}: {e}"[:500])
+                    level, text = describe_error(e)
+                    alert(db, level, "indexer", f"인덱서 오류: {text}")
                     db.commit()
                 finally:
                     db.close()

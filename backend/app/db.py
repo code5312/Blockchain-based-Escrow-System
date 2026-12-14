@@ -9,6 +9,7 @@ from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, I
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 from .config import get_settings
+from .rpc import redact
 
 
 def utcnow() -> datetime:
@@ -238,6 +239,30 @@ def meta_set(db: Session, key: str, value: str) -> None:
 
 def alert(db: Session, level: str, source: str, message: str) -> None:
     db.add(Alert(level=level, source=source, message=message))
+
+
+def scrub_stored_secrets(db: Session) -> int:
+    """DB 에 이미 저장된 알림·오류 문구에서 RPC API 키를 가린다(공개 API 로 조회되는 필드). 바뀐 행 수를 반환.
+
+    키를 가리는 수정이 들어가기 전에 쌓인 기록이 남아 있을 수 있어 시작할 때마다 점검한다.
+    """
+    changed = 0
+    for model, col in ((Alert, "message"), (Outbox, "error"), (DemoRun, "error")):
+        attr = getattr(model, col)
+        for row in db.query(model).filter(attr.like("%/v2/%") | attr.like("%/v3/%")):
+            new = redact(getattr(row, col) or "")
+            if new != getattr(row, col):
+                setattr(row, col, new)
+                changed += 1
+    for run in db.query(DemoRun):  # 단계별 설명(JSON)에도 오류 문구가 들어간다
+        text = json.dumps(run.steps, ensure_ascii=False)
+        if "/v2/" in text or "/v3/" in text:
+            new = redact(text)
+            if new != text:
+                run.steps = json.loads(new)
+                changed += 1
+    db.commit()
+    return changed
 
 
 def to_json(o: Any) -> str:

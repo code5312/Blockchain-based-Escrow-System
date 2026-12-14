@@ -12,7 +12,7 @@ import pytest
 from web3 import Web3
 
 from app.indexer.core import _is_range_error
-from app.rpc import SafeHTTPProvider, install_log_redaction, redact
+from app.rpc import RpcError, SafeHTTPProvider, describe_error, install_log_redaction, redact
 
 KEY = "SECRETkey_0123456789abcdef"
 LIMIT_MSG = "Under the Free tier plan, you can make eth_getLogs requests with up to a 10 block range."
@@ -96,3 +96,32 @@ def test_log_output_is_redacted_including_traceback():
     finally:
         lg.removeHandler(h)
     assert "failed" in buf.getvalue() and KEY not in buf.getvalue()
+
+
+def test_public_alert_text_hides_network_details():
+    raw = RpcError("RPC eth_getLogs 실패: ConnectionError: HTTPSConnectionPool(host='eth-sepolia.g.alchemy.com') 현재 연결은 중단되었습니다", 429)
+    level, text = describe_error(raw)
+    assert level == "WARN" and "alchemy" not in text and "ConnectionError" not in text and "429" in text
+    level, text = describe_error(ValueError("boom"))
+    assert level == "ERROR" and "ValueError: boom" in text  # RPC 가 아닌 오류는 원인을 그대로 보여 준다
+
+
+def test_startup_scrub_hides_keys_already_stored_in_the_database():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.db import Alert, Base, DemoRun, Outbox, scrub_stored_secrets
+
+    url = f"https://eth-sepolia.g.alchemy.com/v2/{KEY}"
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Alert(level="ERROR", source="indexer", message=f"인덱서 오류: HTTPError: 400 Client Error for url: {url}"))
+        db.add(Alert(level="WARN", source="indexer", message="키 없는 알림"))
+        db.add(Outbox(institution="hug", kind="ELIGIBILITY", payload={}, error=f"HTTPError: {url}"))
+        db.add(DemoRun(id="r1", scenario="C", mode="auto", status="failed", error=f"fail {url}", steps=[{"note": f"boom {url}"}], ctx={}))
+        db.commit()
+        assert scrub_stored_secrets(db) == 4
+        assert scrub_stored_secrets(db) == 0  # 두 번째는 바꿀 것이 없다
+        dump = " ".join([a.message for a in db.query(Alert)] + [o.error for o in db.query(Outbox)] + [r.error + str(r.steps) for r in db.query(DemoRun)])
+    assert KEY not in dump and "키 없는 알림" in dump

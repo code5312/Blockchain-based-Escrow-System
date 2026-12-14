@@ -16,6 +16,15 @@ from .timeline import Labels, derive_state, event_view
 
 router = APIRouter(prefix="/api", tags=["인덱서"])
 
+
+def _labels(esc: EscrowIndex | None = None) -> Labels:
+    chain = get_chain()
+    try:
+        relayer = chain.address("deployer")  # 서버가 오라클 서명·누구나 호출 가능한 함수를 대신 제출하는 지갑
+    except RuntimeError:
+        relayer = None
+    return Labels(chain.deployment, esc, relayer)
+
 # 임차인·임대인에게 알릴 가치가 있는 이벤트
 NOTIFY = {"RightsChanged", "TaxArrearsSet", "GuaranteeApproved", "GuaranteeRejected", "OpposabilityConfirmed", "Released",
           "Refunded", "Closed", "Subrogated", "Expired", "ContractCancelled", "LeaseAssumed", "MoveOutRecorded",
@@ -87,7 +96,7 @@ def get_escrow(address: str, verify_onchain: bool = False, db: Session = Depends
 @router.get("/escrows/{address}/timeline", summary="계약 타임라인(누가·언제·무엇을 기록했는가)")
 def escrow_timeline(address: str, include_transfers: bool = False, db: Session = Depends(get_db)):
     esc = _escrow(db, address)
-    who = Labels(get_chain().deployment, esc)
+    who = _labels(esc)
     events = _events(db, esc.address, include_transfers)
     # 이 계약의 매물에 대한 권리 변동(RightsChanged)도 함께 보여준다: 계약 이후 발생한 것만
     prop_events = list(db.scalars(
@@ -107,7 +116,7 @@ def property_timeline(key: str, db: Session = Depends(get_db)):
     rows = list(db.scalars(
         select(IndexedEvent).where(IndexedEvent.property_id == pid, IndexedEvent.contract.in_(["registry", "factory"]))
         .order_by(IndexedEvent.block_number, IndexedEvent.log_index)))
-    who = Labels(get_chain().deployment)
+    who = _labels()
     escrows = [e.address for e in db.scalars(select(EscrowIndex).where(EscrowIndex.property_id == pid))]
     return {"propertyId": pid, "escrows": escrows, "events": [event_view(e, who, None) for e in rows]}
 
@@ -130,7 +139,7 @@ def notifications(address: str, after_id: int = 0, limit: int = Query(100, le=50
     seen = {r.id for r in rows}
     rows += [r for r in tax if r.id not in seen]
     rows.sort(key=lambda r: r.id)
-    who = Labels(get_chain().deployment)
+    who = _labels()
     # 권리 변동은 계약 생성 이후 것만 알린다
     out = []
     for r in rows[:limit]:
@@ -148,5 +157,5 @@ def raw_events(after_id: int = 0, limit: int = Query(100, le=500), name: str | N
     q = select(IndexedEvent).where(IndexedEvent.id > after_id)
     if name:
         q = q.where(IndexedEvent.name == name)
-    who = Labels(get_chain().deployment)
+    who = _labels()
     return [event_view(e, who, None) for e in db.scalars(q.order_by(IndexedEvent.id).limit(limit))]

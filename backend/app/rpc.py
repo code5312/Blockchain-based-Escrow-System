@@ -58,6 +58,14 @@ class SafeHTTPProvider(Web3.HTTPProvider):
         raise error  # except 블록 밖에서 던져 __context__ 에 원래 예외가 남지 않게 한다
 
 
+def describe_error(e: BaseException) -> tuple[str, str]:
+    """(알림 수준, 공개 화면에 보여도 되는 설명). 네트워크 오류의 원문(호스트 이름, OS 메시지)은 서버 로그에만 남긴다."""
+    if isinstance(e, RpcError):
+        extra = f" (HTTP {e.status})" if e.status else ""
+        return "WARN", f"RPC 연결 일시 오류{extra} - 자동으로 재시도합니다"
+    return "ERROR", f"{type(e).__name__}: {e}"[:500]
+
+
 def install_log_redaction() -> None:
     """모든 로그 출력(traceback 포함)에 redact 를 적용한다. 여러 번 불러도 한 번만 적용된다."""
     if getattr(logging.Formatter, "_redacting", False):

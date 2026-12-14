@@ -11,14 +11,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import verify
 from .chain import get_chain
 from .config import get_settings
-from .db import init_db
+from .db import init_db, scrub_stored_secrets, session
 from .mock import bank, civil, hug, registry, tax
 from .oracle import api as oracle_api
 from .demo import api as demo_api
 from .indexer import api as indexer_api
 from .indexer.core import IndexerRunner
 from .oracle.adapter import AdapterRunner
-from .rpc import install_log_redaction
+from .rpc import install_log_redaction, register_rpc_url
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 install_log_redaction()
@@ -28,6 +28,14 @@ install_log_redaction()
 async def lifespan(app: FastAPI):
     s = get_settings()
     init_db()
+    register_rpc_url(s.rpc_url)
+    db = session()
+    try:
+        scrubbed = scrub_stored_secrets(db)
+    finally:
+        db.close()
+    if scrubbed:
+        logging.getLogger("safejeonse").warning("저장된 기록 %s건에서 비밀값 패턴을 가렸습니다", scrubbed)
     runner = None
     if s.adapter_enabled:
         runner = AdapterRunner(get_chain)

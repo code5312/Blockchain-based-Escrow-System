@@ -1,13 +1,33 @@
 """이벤트 → 한국어 타임라인, 이벤트로부터 에스크로 상태 도출."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from ..db import EscrowIndex, IndexedEvent
 
 REFUND_REASONS = {0: "권리 변동 감지", 1: "잔금 미예치(기한 경과)", 2: "보증 거절", 3: "임대인 국세 체납", 4: "지급 조건 미충족(기한 경과)"}
 TERMINAL = {"Closed", "Expired", "Cancelled", "Subrogated"}
+
+
+def _batchim(word: str) -> bool | None:
+    """마지막 글자가 한글이면 받침 유무, 아니면 None."""
+    c = word[-1:]
+    if "가" <= c <= "힣":
+        return (ord(c) - 0xAC00) % 28 != 0
+    return None
+
+
+def subj(label: str) -> str:
+    """주어 표시(이/가). 한글이면 받침으로 고르고, 주소·영문은 '주소가'처럼 읽히게 풀어 쓴다."""
+    b = _batchim(label)
+    if b is not None:
+        return label + ("이" if b else "가")
+    return f"{label} 주소가" if label.startswith("0x") else f"{label}가"
+
+
+def kst(ts: int) -> str:
+    return f"{datetime.fromtimestamp(ts, timezone.utc) + timedelta(hours=9):%Y-%m-%d %H:%M} (한국 시간)"
 
 
 def won(v: Any) -> str:
@@ -21,8 +41,10 @@ def short(a: str) -> str:
 class Labels:
     """주소 → 역할 라벨. 배포 정보의 기관 주소와 에스크로의 임대인·임차인을 쓴다."""
 
-    def __init__(self, deployment: dict[str, Any], escrow: EscrowIndex | None = None):
+    def __init__(self, deployment: dict[str, Any], escrow: EscrowIndex | None = None, relayer: str | None = None):
         self.m: dict[str, str] = {}
+        if relayer:  # 서버가 트랜잭션을 대신 제출하는 지갑(누구나 호출할 수 있는 함수의 호출자로 나타난다)
+            self.m[relayer.lower()] = "서버 제출 지갑"
         names = {"bank": "에스크로 은행", "hug": "HUG", "registryOracle": "등기소 오라클", "taxOracle": "국세청 오라클",
                  "civilOracle": "주민센터 오라클", "admin": "관리자", "broker": "공인중개사"}
         for k, v in deployment.get("roles", {}).items():
@@ -46,9 +68,9 @@ def describe(e: IndexedEvent, who: Labels, escrow: EscrowIndex | None = None) ->
         return f"{who(a['party'])} 서명", "계약서에 서명했습니다"
     if n == "Deposited":
         tail = f" (누적 {won(a['total'])} / {won(deposit)})" if deposit else f" (누적 {won(a['total'])})"
-        return "보증금 예치", f"{who(a['from'])}가 {won(a['amount'])}을 예치{tail}"
+        return "보증금 예치", f"{subj(who(a['from']))} {won(a['amount'])}을 예치{tail}"
     if n == "OpposabilityConfirmed":
-        return "대항력 발생 시각 기록", f"대항력 효력 시각: {datetime.fromtimestamp(int(a['effectiveAt']), timezone.utc):%Y-%m-%d %H:%M} UTC"
+        return "대항력 발생 시각 기록", f"대항력 효력 시각: {kst(int(a['effectiveAt']))}"
     if n == "GuaranteeApproved":
         return "보증 승인", "HUG가 반환보증을 승인했습니다"
     if n == "GuaranteeRejected":
@@ -71,9 +93,9 @@ def describe(e: IndexedEvent, who: Labels, escrow: EscrowIndex | None = None) ->
             return "임차인 계약 해제", f"계약금 {won(a['toLandlord'])}을 포기하고 해제 → 임대인에게 귀속"
         return "임대인 계약 해제(배액 상환)", f"임차인에게 {won(a['toTenant'])} 지급 (계약금의 2배)"
     if n == "LandlordChangeProposed":
-        return "임대인 변경 지정", f"등기소가 소유권 이전을 확인하고 새 소유자 {short(a['newLandlord'])}를 지정"
+        return "임대인 변경 지정", f"등기소가 소유권 이전을 확인하고 새 소유자를 지정: {short(a['newLandlord'])}"
     if n == "LeaseAssumed":
-        return "임대인 지위 승계", f"{short(a['newLandlord'])}가 임대인 지위를 승계했습니다"
+        return "임대인 지위 승계", f"{subj(short(a['newLandlord']))} 임대인 지위를 승계했습니다"
     if n == "MoveOutRecorded":
         return "전출 기록", "주민센터가 임차인의 전출을 기록했습니다"
     if n == "TerminationProposed":

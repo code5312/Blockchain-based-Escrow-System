@@ -21,6 +21,7 @@ from web3 import Web3
 from ..chain import Chain, RevertError
 from ..config import get_settings
 from ..db import Outbox, alert, meta_set, session, utcnow
+from ..rpc import describe_error
 from ..signing import sign
 
 log = logging.getLogger("safejeonse.adapter")
@@ -128,7 +129,7 @@ def process_outbox(db: Session, chain: Chain, limit: int = 50) -> int:
             alert(db, "ERROR", f"{row.institution}", f"outbox#{row.id} {row.kind} 영구 실패(revert): {e}")
             log.error("outbox#%s %s/%s reverted: %s", row.id, row.institution, row.kind, e)
         except Exception as e:  # noqa: BLE001 - 네트워크/RPC 등 일시 오류
-            row.error = f"{type(e).__name__}: {e}"[:500]
+            row.error = describe_error(e)[1]
             if row.attempts >= s.max_attempts:
                 row.status = "failed"
                 alert(db, "ERROR", row.institution, f"outbox#{row.id} {row.kind} {row.attempts}회 시도 후 실패: {row.error}")
@@ -152,7 +153,8 @@ def send_heartbeats(db: Session, chain: Chain) -> dict[str, bool]:
             log.info("heartbeat %s ok %s", role, res["tx_hash"])
         except Exception as e:  # noqa: BLE001
             meta_set(db, f"heartbeat_ok:{role}", "0")
-            alert(db, "ERROR", "heartbeat", f"{role} Heartbeat 실패: {type(e).__name__}: {e}"[:500])
+            level, text = describe_error(e)
+            alert(db, level, "heartbeat", f"{role} Heartbeat 실패: {text}")
             log.error("heartbeat %s FAILED: %s", role, e)
             result[role] = False
         db.commit()
@@ -198,7 +200,8 @@ class AdapterRunner:
                 log.exception("adapter tick failed")
                 db = session()
                 try:
-                    alert(db, "ERROR", "adapter", f"어댑터 루프 오류: {type(e).__name__}: {e}"[:500])
+                    level, text = describe_error(e)
+                    alert(db, level, "adapter", f"어댑터 루프 오류: {text}")
                     db.commit()
                 finally:
                     db.close()
