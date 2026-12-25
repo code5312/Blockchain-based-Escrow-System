@@ -108,7 +108,7 @@ npm run dev
 ```bash
 # 1) 컨트랙트 (104개)
 cd contracts && forge test && cd ..
-# 2) 백엔드 (98개, anvil과 forge 필요)
+# 2) 백엔드 (106개, anvil과 forge 필요)
 python -m pytest backend/tests
 # 3) 프론트엔드 (14개)
 cd frontend && npm test
